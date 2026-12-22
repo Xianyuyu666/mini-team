@@ -150,39 +150,22 @@ def todo(action,task = "",index = 0):
 
     return f"失败：未知的 action:{action}"
 
-HANDLERS = {
-    "get_weather": get_weather,
-    "calculator": calculator,
-    "todo": todo,
-}
-
-# 最大轮次
-MAX_STEPS = 8
-
-messages = [
-    {"role": "system", "content": "你是一个简洁、友好的中文助手。"},
-]
-
-while True:
-    user_input = input("\n你：").strip()
-
-    if user_input in ("exit", "quit"):
-        print("再见！")
-        break
-
-    if not user_input:
-        continue
+def run_agent(system_prompt, tools, handlers, user_input, history=None):
+    if history is None:
+        messages = [{"role": "system", "content": system_prompt}]
+    else:
+        messages = history
 
     turn_start = len(messages)
     messages.append({"role": "user", "content": user_input})
 
+    steps = 0
     try:
-        steps = 0
         while True:
             if steps >= MAX_STEPS:
                 print(f"\n[已达到最大步数 {MAX_STEPS}，强制结束本轮]")
                 del messages[turn_start:]
-                break
+                return None
 
             steps += 1
             response = client.chat.completions.create(
@@ -194,18 +177,15 @@ while True:
             msg = response.choices[0].message
             messages.append(msg)
 
-            # 没有工具调用直接输出内容
             if not msg.tool_calls:
-                print(f"\n助手：{msg.content}")
-                break
+                return msg.content
 
-            # 模型需要调用的工具函数
             for tool_call in msg.tool_calls:
                 name = tool_call.function.name
                 args = json.loads(tool_call.function.arguments)
                 print(f"[调用工具] {name} {args}")
 
-                func = HANDLERS.get(name)
+                func = handlers.get(name)
 
                 if func is None:
                     result = f"没有名为{name}的工具"
@@ -218,9 +198,9 @@ while True:
                 print(f"[工具结果] {result}")
 
                 messages.append({
-                    "role":"tool",
-                    "tool_call_id":tool_call.id,
-                    "content":result,
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result,
                 })
     except openai.AuthenticationError:
         print("\nAPI key 无效，请检查 .env 里的 DEEPSEEK_API_KEY。")
@@ -228,3 +208,30 @@ while True:
     except openai.APIError as e:
         print(f"\n请求出错：{e}")
         del messages[turn_start:]
+        return None
+
+# 最大轮次
+MAX_STEPS = 8
+SYSTEM_PROMPT = "你是一个简洁，友好的中文助手"
+messages = [
+    {"role": "system", "content": SYSTEM_PROMPT},
+]
+HANDLERS = {
+    "get_weather": get_weather,
+    "calculator": calculator,
+    "todo": todo,
+}
+
+while True:
+    user_input = input("\n你：").strip()
+
+    if user_input in ("exit", "quit"):
+        print("再见！")
+        break
+
+    if not user_input:
+        continue
+
+    answer = run_agent(SYSTEM_PROMPT, tools, HANDLERS, user_input,history=messages)
+    if answer is not None:
+        print(f"\n助手: {answer}")
