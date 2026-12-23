@@ -84,15 +84,18 @@ TODO_TOOLS = [
 ]
 
 # 提示词
-SYSTEM_PROMPT = "你是一个简洁、友好的中文助手。遇到天气问题交给 ask_weather_expert 处理。"
+SYSTEM_PROMPT = "你是一个简洁、友好的中文助手。天气、数学计算、待办相关的问题分别交给对应的专家工具处理。"
 WEATHER_EXPERT_PROMPT = (
     "你是天气专家。只回答天气相关的问题；回答前必须调用 get_weather 工具查询，"
     "不要编造天气数据，回答简洁。"
 )
-
-# 查询天气工具函数
-def get_weather(city):
-    return f"{city}:晴，15℃，微风"
+CALC_EXPERT_PROMPT = (
+    "你是计算专家，只回答python语法的数学表达式计算相关问题，回答前必须调用 calculator 工具查询。"
+    "不要自己猜测计算，只能用工具算出结果，回答简洁"
+)
+TODO_EXPERT_PROMPT = (
+    "你是管理待办的专家，只回答管理待办相关的问题，回答前必须调用todo 工具进行操作。"
+)
 
 # 给主agent使用的工具说明
 ASK_WEATHER_TOOLS = [
@@ -110,18 +113,71 @@ ASK_WEATHER_TOOLS = [
                     },
                 },
             },
-            "required":["question"]
+            "required":["question"],
         },
     },
 ]
 
-MAIN_TOOLS = ASK_WEATHER_TOOLS + CALC_TOOLS + TODO_TOOLS
+ASK_CALC_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name":"ask_calc_expert",
+            "description":"向计算专家提问，任何有关Python语法的数学表达式计算问题都交给他处理",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question":{
+                        "type": "string",
+                        "description":"数学表达式问题，例如:(12+8)*3、2**10、100%7 的计算结果是什么",
+                    }
+                },
+            },
+            "required":["question"],
+        },
+    },
+]
+
+ASK_TODO_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name":"ask_todo_expert",
+            "description":"询问待办专家，让他执行一些待办相关操作",
+            "parameters":{
+                "type":"object",
+                "properties":{
+                    "question":{
+                        "type":"string",
+                        "description":"一些需要让待办专家执行的事情，例如: 添加待办:下午买牛奶、已完成待办:下午买牛奶、查询当前待办清单"
+                    }
+                },
+            },
+            "required":["question"],
+        },
+    },
+]
+
+MAIN_TOOLS = ASK_WEATHER_TOOLS + ASK_CALC_TOOLS + ASK_TODO_TOOLS
 
 # 主agent询问天气专家的工具
 def ask_weather_expert(question):
     answer = run_agent(WEATHER_EXPERT_PROMPT,WEATHER_TOOLS,{"get_weather":get_weather},question,)
     return answer if answer is not None else "天气专家暂时无法回答"
 
+# 主agent询问计算专家的工具
+def ask_calc_expert(question):
+    answer = run_agent(CALC_EXPERT_PROMPT,CALC_TOOLS,{"calculator":calculator},question,)
+    return answer if answer is not None else "计算专家暂时无法回答"
+
+# 主agent询问待办专家的工具
+def ask_todo_expert(question):
+    answer = run_agent(TODO_EXPERT_PROMPT,TODO_TOOLS,{"todo":todo},question)
+    return answer if answer is not None else "待办专家暂时无法回答"
+
+# 查询天气工具函数
+def get_weather(city):
+    return f"{city}:晴，15℃，微风"
 
 # 计算器工具函数
 def calculator(expression):
@@ -193,6 +249,7 @@ def todo(action,task = "",index = 0):
 
     return f"失败：未知的 action:{action}"
 
+# 运行某个agent
 def run_agent(system_prompt, tools, handlers, user_input, history=None):
     if history is None:
         messages = [{"role": "system", "content": system_prompt}]
@@ -253,14 +310,15 @@ def run_agent(system_prompt, tools, handlers, user_input, history=None):
         del messages[turn_start:]
         return None
 
+# 主agent
 MAX_STEPS = 8
 messages = [
     {"role": "system", "content": SYSTEM_PROMPT},
 ]
 HANDLERS = {
     "ask_weather_expert":ask_weather_expert,
-    "calculator": calculator,
-    "todo": todo,
+    "ask_calc_expert":ask_calc_expert,
+    "ask_todo_expert":ask_todo_expert,
 }
 
 while True:
