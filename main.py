@@ -112,8 +112,8 @@ ASK_WEATHER_TOOLS = [
                         "description":"要转交给天气专家的完整问题，例如：厦门今天天气怎么样"
                     },
                 },
+                "required":["question"],
             },
-            "required":["question"],
         },
     },
 ]
@@ -132,8 +132,8 @@ ASK_CALC_TOOLS = [
                         "description":"数学表达式问题，例如:(12+8)*3、2**10、100%7 的计算结果是什么",
                     }
                 },
+                "required":["question"],
             },
-            "required":["question"],
         },
     },
 ]
@@ -152,8 +152,8 @@ ASK_TODO_TOOLS = [
                         "description":"一些需要让待办专家执行的事情，例如: 添加待办:下午买牛奶、已完成待办:下午买牛奶、查询当前待办清单"
                     }
                 },
+                "required":["question"],
             },
-            "required":["question"],
         },
     },
 ]
