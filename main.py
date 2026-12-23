@@ -13,7 +13,8 @@ client = OpenAI(
     base_url=os.getenv("DEEPSEEK_BASE_URL"),
 )
 
-tools = [
+# 工具列表
+WEATHER_TOOLS = [
     {
         "type":"function",
         "function":{
@@ -31,6 +32,9 @@ tools = [
             },
         },
     },
+]
+
+CALC_TOOLS = [
     {
         "type": "function",
         "function": {
@@ -48,6 +52,9 @@ tools = [
             "required":["expression"]
         },
     },
+]
+
+TODO_TOOLS = [
     {
         "type": "function",
         "function": {
@@ -76,9 +83,45 @@ tools = [
     },
 ]
 
+# 提示词
+SYSTEM_PROMPT = "你是一个简洁、友好的中文助手。遇到天气问题交给 ask_weather_expert 处理。"
+WEATHER_EXPERT_PROMPT = (
+    "你是天气专家。只回答天气相关的问题；回答前必须调用 get_weather 工具查询，"
+    "不要编造天气数据，回答简洁。"
+)
+
 # 查询天气工具函数
 def get_weather(city):
     return f"{city}:晴，15℃，微风"
+
+# 给主agent使用的工具说明
+ASK_WEATHER_TOOLS = [
+    {
+        "type":"function",
+        "function":{
+            "name":"ask_weather_expert",
+            "description":"向天气专家提问，任何和天气有关的问题都交给它处理",
+            "parameters":{
+                "type":"object",
+                "properties":{
+                    "question":{
+                        "type":"string",
+                        "description":"要转交给天气专家的完整问题，例如：厦门今天天气怎么样"
+                    },
+                },
+            },
+            "required":["question"]
+        },
+    },
+]
+
+MAIN_TOOLS = ASK_WEATHER_TOOLS + CALC_TOOLS + TODO_TOOLS
+
+# 主agent询问天气专家的工具
+def ask_weather_expert(question):
+    answer = run_agent(WEATHER_EXPERT_PROMPT,WEATHER_TOOLS,{"get_weather":get_weather},question,)
+    return answer if answer is not None else "天气专家暂时无法回答"
+
 
 # 计算器工具函数
 def calculator(expression):
@@ -210,14 +253,12 @@ def run_agent(system_prompt, tools, handlers, user_input, history=None):
         del messages[turn_start:]
         return None
 
-# 最大轮次
 MAX_STEPS = 8
-SYSTEM_PROMPT = "你是一个简洁，友好的中文助手"
 messages = [
     {"role": "system", "content": SYSTEM_PROMPT},
 ]
 HANDLERS = {
-    "get_weather": get_weather,
+    "ask_weather_expert":ask_weather_expert,
     "calculator": calculator,
     "todo": todo,
 }
@@ -232,6 +273,6 @@ while True:
     if not user_input:
         continue
 
-    answer = run_agent(SYSTEM_PROMPT, tools, HANDLERS, user_input,history=messages)
+    answer = run_agent(SYSTEM_PROMPT, MAIN_TOOLS, HANDLERS, user_input,history=messages)
     if answer is not None:
         print(f"\n助手: {answer}")
