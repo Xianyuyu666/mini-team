@@ -46,21 +46,22 @@ ASK_TODO_TOOLS = [
     {
         "type": "function",
         "function": {
-            "name":"ask_todo_expert",
-            "description":"询问待办专家，让他执行一些待办相关操作",
-            "parameters":{
-                "type":"object",
-                "properties":{
-                    "question":{
-                        "type":"string",
-                        "description":"一些需要让待办专家执行的事情，例如: 添加待办:下午买牛奶、已完成待办:下午买牛奶、查询当前待办清单"
+            "name": "ask_todo_expert",
+            "description": "把用户与待办相关的需求原样转交给待办专家：添加/查看/完成待办，以及整理周报（待办专家内置 weekly-report 技能）。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "description": "用户的原始需求，尽量保留原话，不要改写成“查询待办清单”。例如：帮我整理一下这周的周报 / 添加待办：下午买牛奶 / 查看当前待办清单"
                     }
                 },
-                "required":["question"],
+                "required": ["question"]
             },
         },
     },
 ]
+
 
 MAIN_TOOLS = ASK_WEATHER_TOOLS + ASK_CALC_TOOLS + ASK_TODO_TOOLS
 
@@ -76,7 +77,7 @@ def ask_calc_expert(question):
 
 # 主agent询问待办专家的工具
 def ask_todo_expert(question):
-    answer = run_agent(TODO_EXPERT_PROMPT,TODO_TOOLS,TODO_HANDLERS,question)
+    answer = run_agent(TODO_EXPERT_PROMPT,TODO_TOOLS + ASK_CALC_TOOLS,{**TODO_HANDLERS, "ask_calc_expert": ask_calc_expert},question)
     return answer if answer is not None else "待办专家暂时无法回答"
 
 HANDLERS = {

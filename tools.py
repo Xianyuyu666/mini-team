@@ -3,6 +3,7 @@ import ast
 import os
 
 from config import TODO_FILE
+from skills import load_skill
 
 # 工具列表
 WEATHER_TOOLS = [
@@ -69,6 +70,23 @@ TODO_TOOLS = [
                     }
                 },
                 "required":["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "load_skill",
+            "description": "加载指定技能的完整操作说明。当用户需求匹配技能目录中的某项时，先调用本工具，再按说明执行。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "技能名称，例如 weekly-report",
+                    }
+                },
+                "required": ["name"],
             },
         },
     },
@@ -145,7 +163,6 @@ def todo(action,task = "",index = 0):
 
     return f"失败：未知的 action:{action}"
 
-
 WEATHER_HANDLERS = {"get_weather":get_weather}
 CALC_HANDLERS = {"calculator":calculator}
-TODO_HANDLERS = {"todo":todo}
+TODO_HANDLERS = {"todo":todo,"load_skill":load_skill}
