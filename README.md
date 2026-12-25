@@ -1,6 +1,6 @@
 # mini-team
 
-从零手写的多 Agent 命令行助手：在 [mini-agent](https://github.com/Xianyuyu666/mini-agent) 的单 Agent 工具循环基础上，把「Agent」抽成一个可复用的函数 `run_agent(...)`，再由一个**主管 Agent** 通过「**子 Agent 当工具**」的方式调度三个专家子 Agent（天气 / 计算 / 待办）。纯 Python + DeepSeek API，不依赖 LangChain 等框架。
+多 Agent 命令行助手：在 [mini-agent](https://github.com/Xianyuyu666/mini-agent) 的单 Agent 工具循环基础上，把「Agent」抽成一个可复用的函数 `run_agent(...)`，再由一个**主管 Agent** 通过「**子 Agent 当工具**」的方式调度三个专家子 Agent（天气 / 计算 / 待办）。纯 Python + DeepSeek API，不依赖 LangChain 等框架。
 
 ## 核心思路
 
@@ -14,9 +14,9 @@
 | 角色 | 提示词 | 能看到的工具 | 工具执行表 handlers | 上下文 |
 |---|---|---|---|---|
 | 主管 Agent | `SYSTEM_PROMPT` | `ask_weather_expert`、`ask_calc_expert`、`ask_todo_expert` | 三个 `ask_*` 函数 | 全局 `messages`，跨轮保留 |
-| 天气专家 | `WEATHER_EXPERT_PROMPT` | `get_weather` | `{"get_weather": get_weather}` | 每次全新（`history=None`） |
-| 计算专家 | `CALC_EXPERT_PROMPT` | `calculator` | `{"calculator": calculator}` | 每次全新（`history=None`） |
-| 待办专家 | `TODO_EXPERT_PROMPT` | `todo` | `{"todo": todo}` | 每次全新（`history=None`） |
+| 天气专家 | `WEATHER_EXPERT_PROMPT` | `get_weather` | `WEATHER_HANDLERS` | 每次全新（`history=None`） |
+| 计算专家 | `CALC_EXPERT_PROMPT` | `calculator` | `CALC_HANDLERS` | 每次全新（`history=None`） |
+| 待办专家 | `TODO_EXPERT_PROMPT` | `todo` | `TODO_HANDLERS` | 每次全新（`history=None`） |
 
 ## 工作流程
 
@@ -43,6 +43,27 @@ sequenceDiagram
 - **每个 Agent 有自己的工具**：天气专家看不到 `calculator` / `todo`，主管也看不到 `get_weather`；`tools` 和 `handlers` 都是作为参数传进 `run_agent` 的
 - **两层循环嵌套**：主管的 while 循环里执行 `ask_weather_expert`，这个函数内部又跑了一次完整的 while 循环，所以日志里能看到两层面的 `[调用工具]` / `[工具结果]`
 - **`handlers` 的 key 必须等于工具说明书里的 `function.name`**，且只放模型能点名的工具入口；像 `_calc` 这种被 `calculator` 内部调用的辅助函数不需要注册
+
+## 模块结构
+
+代码按职责拆成 6 个文件，依赖单向、无循环：
+
+```mermaid
+flowchart LR
+    main["main.py<br/>CLI 主循环"] --> experts["experts.py<br/>专家封装 · MAIN_TOOLS · HANDLERS"]
+    main --> agent["agent.py<br/>client + run_agent"]
+    main --> prompts["prompts.py<br/>提示词"]
+    experts --> agent
+    experts --> prompts
+    experts --> tools["tools.py<br/>三个底层工具 · 三张 HANDLERS"]
+    agent --> config["config.py<br/>MODEL · MAX_STEPS · TODO_FILE"]
+    tools --> config
+```
+
+- `agent.py` 是通用引擎，只依赖 `config`，**不 import 任何 tools / experts**（工具通过参数传进来）——这是保证不循环 import 的关键
+- `tools.py` 只有底层工具：三套 `XXX_TOOLS` 说明书 + 工具函数 + `WEATHER_HANDLERS` / `CALC_HANDLERS` / `TODO_HANDLERS`
+- `experts.py` 是专家封装层：`ASK_*_TOOLS` + `ask_*_expert` + `MAIN_TOOLS` + 主管 `HANDLERS`
+- `main.py` 是组装根：把 `experts` 的菜单/执行表、`prompts` 的提示词、`agent` 的 `run_agent` 拼起来，跑 CLI 主循环
 
 ## 功能特性
 
@@ -124,7 +145,12 @@ python main.py
 
 ```
 mini-team/
-├── main.py          # 全部源码：run_agent、主管 Agent、3 个专家子 Agent、3 个本地工具
+├── main.py          # 入口：CLI 主循环（input → run_agent，维护主管多轮 messages）
+├── agent.py         # OpenAI client + 通用 run_agent 引擎
+├── experts.py       # 三位专家封装（ask_*_expert）、ASK_*_TOOLS、MAIN_TOOLS、主管 HANDLERS
+├── tools.py         # 三个底层工具（get_weather / calculator / todo）的说明书与函数、三张 HANDLERS
+├── prompts.py       # 主管与三位专家的提示词
+├── config.py        # MODEL、MAX_STEPS、TODO_FILE（基于 __file__ 的绝对路径）
 ├── README.md        # 项目说明
 ├── requirements.txt # 依赖：openai、python-dotenv
 ├── .gitignore       # 忽略 .env / .venv / .idea / todo.json
@@ -141,19 +167,4 @@ mini-team/
 | `90875ab` | feat: 新增天气专家子 Agent，以工具形式挂在主 Agent 下 |
 | `e8608a0` | feat: 新增计算专家与待办专家，主 Agent 变为纯主管 |
 | `v1.0.0` | 修正 `ask_*` 工具 schema、补全 README |
-
-## 已知限制
-
-- `get_weather` 返回固定假数据，未接入真实天气 API
-- 单文件 `main.py`，尚未拆分模块（`run_agent` / 专家 / 工具都在一起）
-- 子 Agent 每次调用都是全新上下文（`history=None`），记不住上一次问过什么（比如「把第 2 条标记完成」需要待办专家自己先 `list` 看序号）
-- 主管的多轮对话历史只在内存中，重启后不保留（`todo.json` 里的待办除外）
-- 暂无流式输出
-- 没有单独的评测用例文件（三个工具的逻辑与 mini-agent 相同，未重新测）
-
-## 后续计划
-
-- 把流式输出加回来（处理流式 `tool_calls` 碎片拼装）
-- 拆模块：`agent.py` / `experts.py` / `tools.py`
-- 接入真实天气 API
-- 给多 Agent 链路补评测用例与调用追踪
+| `v1.0.0` 后 | refactor: 拆分为 config / prompts / agent / tools / experts / main 六个模块 |
